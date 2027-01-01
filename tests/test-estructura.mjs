@@ -39,7 +39,11 @@ test('sincronizar copia a core/ y verificar detecta una edición a mano', () => 
   assert.equal(r.ok, false);
   assert.deepEqual(r.problemas, ['cifras.mjs se editó a mano', 'extra.mjs no es parte de yupana-core', 'cifras.mjs es distinto del de yupana-core']);
   const nav = fs.mkdtempSync(path.join(os.tmpdir(), 'nav-'));
-  assert.ok(!sincronizar(nav, { navegador: true }).archivos['env-node.mjs'], 'la copia del navegador no lleva lo de Node');
+  const infoNav = sincronizar(nav, { navegador: true });
+  assert.ok(!infoNav.archivos['env-node.js'] && !infoNav.archivos['bitacora.js'], 'la copia del navegador no lleva lo de Node');
+  assert.ok(infoNav.archivos['cifras.js'] && !fs.existsSync(path.join(nav, 'core', 'cifras.mjs')), 'en el navegador termina en .js');
+  assert.match(fs.readFileSync(path.join(nav, 'core', 'index.js'), 'utf8'), /from '\.\/cifras\.js'/);
+  assert.ok(verificar(path.join(nav, 'core'), { contra: ROOT }).ok, 'la copia .js se compara bien con el original');
 });
 
 test('bitacora.mjs sigue igual a la de las apps mientras ellas tengan su copia', { skip: !fs.existsSync(path.join(ROOT, '..', 'glm-excel', 'bitacora.mjs')) && 'no hay glm-excel al lado' }, () => {

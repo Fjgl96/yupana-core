@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 
 const normal = (t) => String(t).replace(/\r\n/g, '\n');
 const huella = (t) => crypto.createHash('sha256').update(normal(t)).digest('hex');
+// La copia del navegador termina en .js: se compara con el original pasando sus import a .js.
+const aJs = (texto) => String(texto).replace(/(from\s+['"]\.\/[\w-]+)\.mjs(['"])/g, '$1.js$2');
 
 export function verificar(carpetaCore, { contra = '' } = {}) {
   const problemas = [];
@@ -20,12 +22,15 @@ export function verificar(carpetaCore, { contra = '' } = {}) {
     if (!fs.existsSync(ruta)) { problemas.push(`falta ${f}`); continue; }
     if (huella(fs.readFileSync(ruta, 'utf8')) !== info.archivos[f]) problemas.push(`${f} se editó a mano`);
   }
-  for (const f of fs.readdirSync(carpetaCore)) if (f.endsWith('.mjs') && f !== 'verificar.mjs' && !esperados.includes(f)) problemas.push(`${f} no es parte de yupana-core`);
+  for (const f of fs.readdirSync(carpetaCore)) if (/\.m?js$/.test(f) && f !== 'verificar.mjs' && !esperados.includes(f)) problemas.push(`${f} no es parte de yupana-core`);
   if (contra) {
     for (const f of esperados) {
-      const original = path.join(contra, 'src', f);
-      if (!fs.existsSync(original)) problemas.push(`${f} ya no existe en yupana-core`);
-      else if (normal(fs.readFileSync(original, 'utf8')) !== normal(fs.readFileSync(path.join(carpetaCore, f), 'utf8'))) problemas.push(`${f} es distinto del de yupana-core`);
+      const js = f.endsWith('.js');
+      const original = path.join(contra, 'src', js ? f.replace(/\.js$/, '.mjs') : f);
+      if (!fs.existsSync(original)) { problemas.push(`${f} ya no existe en yupana-core`); continue; }
+      let texto = fs.readFileSync(original, 'utf8');
+      if (js) texto = aJs(texto);
+      if (normal(texto) !== normal(fs.readFileSync(path.join(carpetaCore, f), 'utf8'))) problemas.push(`${f} es distinto del de yupana-core`);
     }
   }
   return { ok: problemas.length === 0, problemas, version: info.version, commit: info.commit };

@@ -1,6 +1,7 @@
 // Copia la base común a la carpeta core/ de una app y deja la huella de cada archivo en core/VERSION.json.
 // Uso: node scripts/sincronizar.mjs ../glm-word            (servidor en Node: copia todo)
-//      node scripts/sincronizar.mjs ../glm-browser --navegador  (sin env-node.mjs ni bitacora.mjs, que usan Node)
+//      node scripts/sincronizar.mjs ../glm-browser --navegador  (sin env-node.mjs ni bitacora.mjs, que usan Node, y con
+//      extensión .js, que es la que toda versión de Chrome y Edge sirve como módulo dentro de una extensión)
 // Después, en la app: npm test, y commit de core/ junto con el cambio que lo usa.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SOLO_NODE = ['env-node.mjs', 'bitacora.mjs'];
+
+// En la copia del navegador los archivos terminan en .js y sus import también.
+export const aJs = (texto) => String(texto).replace(/(from\s+['"]\.\/[\w-]+)\.mjs(['"])/g, '$1.js$2');
 
 export const huella = (texto) => crypto.createHash('sha256').update(String(texto).replace(/\r\n/g, '\n')).digest('hex');
 
@@ -26,13 +30,16 @@ export function sincronizar(destinoApp, { navegador = false, commit = commitActu
   const destino = path.join(path.resolve(destinoApp), 'core');
   fs.mkdirSync(destino, { recursive: true });
   // Quita lo que ya no es parte del core, para que no queden copias viejas.
-  for (const f of fs.readdirSync(destino)) if (f.endsWith('.mjs')) fs.rmSync(path.join(destino, f));
+  for (const f of fs.readdirSync(destino)) if (/\.m?js$/.test(f)) fs.rmSync(path.join(destino, f));
   const archivos = {};
   for (const f of archivosCore({ navegador })) {
-    const texto = fs.readFileSync(path.join(RAIZ, 'src', f), 'utf8');
-    fs.writeFileSync(path.join(destino, f), texto);
-    archivos[f] = huella(texto);
+    let texto = fs.readFileSync(path.join(RAIZ, 'src', f), 'utf8');
+    let nombre = f;
+    if (navegador) { texto = aJs(texto); nombre = f.replace(/\.mjs$/, '.js'); }
+    fs.writeFileSync(path.join(destino, nombre), texto);
+    archivos[nombre] = huella(texto);
   }
+  // verificar.mjs usa Node: en el navegador no se carga nunca, solo lo corren las pruebas.
   fs.copyFileSync(path.join(RAIZ, 'scripts', 'verificar.mjs'), path.join(destino, 'verificar.mjs'));
   const version = JSON.parse(fs.readFileSync(path.join(RAIZ, 'package.json'), 'utf8')).version;
   const info = { paquete: 'yupana-core', version, commit, navegador, archivos };

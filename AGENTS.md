@@ -5,7 +5,7 @@ Este es **yupana-core**: la base común de Yupana, la familia de asistentes de I
 Todo se escribe en español: mensajes, comentarios y commits. La persona usa Windows con PowerShell.
 
 ## Cómo llega a cada app
-No es un paquete de npm. Cada app tiene una copia en su carpeta `core/`, hecha con `node scripts/sincronizar.mjs <carpeta-de-la-app>` (el navegador con `--navegador`, que deja fuera lo que usa Node). La copia lleva `core/VERSION.json` con la versión, el commit y la huella de cada archivo, y `core/verificar.mjs`, que la app corre en sus pruebas para que nadie edite `core/` a mano. Así cada app sigue instalándose sola, sin dependencias, y un cambio del core llega a las cuatro igual.
+No es un paquete de npm. Cada app tiene una copia en su carpeta `core/`, hecha con `node scripts/sincronizar.mjs <carpeta-de-la-app>` (el navegador con `--navegador`, que deja fuera lo que usa Node y copia los archivos con extensión `.js`, la que toda versión de Chrome y Edge carga como módulo en una extensión). La copia lleva `core/VERSION.json` con la versión, el commit y la huella de cada archivo, y `core/verificar.mjs`, que la app corre en sus pruebas para que nadie edite `core/` a mano. Así cada app sigue instalándose sola, sin dependencias, y un cambio del core llega a las cuatro igual.
 
 Clona las apps en carpetas hermanas (`../glm-excel`, `../glm-word`…): las pruebas comparan las copias que todavía tienen. En GitHub, el trabajo `con-las-apps` las clona y falla si alguna prueba se salta.
 

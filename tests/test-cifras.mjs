@@ -30,7 +30,7 @@ test('2,500 no es 25 y 10 % no es 1 %', () => {
 
 // Mientras Word y el navegador tengan su copia, las tres lecturas tienen que dar lo mismo. En CI se clonan al lado.
 const CASOS = ['1,2 millones', '1.200.000', '2,500', '25', '10 %', '1 %', 'S/ 4,8 MM', 'USD 3.5k', '2026 100', '1.234.567,89', '0,25', 'mil millones 3', '7\u00a0500', 'bn 4', '3 bn'];
-const HERMANOS = [['glm-word', 'acciones.mjs', 'faltanCifras'], ['glm-browser', 'lib/cifras.js', 'faltantes'], ['glm-word', 'core/cifras.mjs', 'faltantes'], ['glm-browser', 'core/cifras.mjs', 'faltantes']]
+const HERMANOS = [['glm-word', 'acciones.mjs', 'faltanCifras'], ['glm-browser', 'lib/cifras.js', 'faltantes'], ['glm-word', 'core/cifras.mjs', 'faltantes'], ['glm-browser', 'core/cifras.js', 'faltantes']]
   .map(([repo, f, fn]) => [path.join(ROOT, '..', repo, f), fn]).filter(([f]) => fs.existsSync(f));
 test('misma lectura que las copias de Word y del navegador', { skip: HERMANOS.length ? false : 'no hay glm-word ni glm-browser al lado' }, async () => {
   for (const [f, fn] of HERMANOS) {
