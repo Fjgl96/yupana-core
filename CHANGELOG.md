@@ -13,3 +13,9 @@
   - Política: una acción desconocida y un clic sin efecto conocido se preguntan en cualquier modo; navegar a otro dominio se confirma; «deshacer» solo en acciones que se pueden deshacer.
   - `sincronizar.mjs` valida que el destino sea una app de Yupana, elige la modalidad por su `package.json` y arma la copia aparte antes de reemplazar. `verificar.mjs --contra` compara el inventario, el verificador y la versión con el original.
   - CI: `pipefail`, detecta pruebas saltadas en los dos formatos de Node, y copia este core a las apps (rama del cambio) y corre sus pruebas.
+- Tras la segunda revisión de Astra (1 de enero de 2027):
+  - La key viaja solo al origen completo (protocolo, host y puerto) de la URL con la que vino, y cada key va con la URL de su misma capa. Una URL inválida, o http fuera de la PC, no hereda nada (`urlInvalida`). Nuevo `origenProveedor`.
+  - `sinSecreto`: desde 4 caracteres se reemplaza donde aparezca; de 1 a 3, cuando no está pegada a letras, números o «_», también antes de un punto o un guion.
+  - `sincronizar.mjs`: si falla el segundo paso del reemplazo, `core/` vuelve a su lugar.
+  - Un tiempo agotado durante la espera de un reintento sale como `TimeoutError`, no como Detener.
+  - CI: verifica la copia que cada app trae en su rama antes de copiar este core.
