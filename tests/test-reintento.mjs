@@ -35,6 +35,33 @@ test('un fallo de red se reintenta; un tiempo agotado o una cancelación no', as
   }
 });
 
+test('Detener corta de verdad la espera (no espera los 20 s) y no hace otro intento', async () => {
+  const ctrl = new AbortController();
+  let n = 0;
+  const t0 = Date.now();
+  setTimeout(() => ctrl.abort(), 30);
+  await assert.rejects(pedirConReintento(async () => { n++; return resp(429, '20'); }, { signal: ctrl.signal }), (e) => e.name === 'AbortError');
+  assert.ok(Date.now() - t0 < 2000, 'terminó en cuanto se pulsó Detener'); assert.equal(n, 1);
+  // Cancelar durante la espera después de un fallo de red: tampoco hay otro intento.
+  const c2 = new AbortController();
+  n = 0;
+  setTimeout(() => c2.abort(), 30);
+  await assert.rejects(pedirConReintento(async () => { n++; throw new Error('fetch failed'); }, { signal: c2.signal }), (e) => e.name === 'AbortError');
+  assert.equal(n, 1);
+  // Ya cancelado antes de empezar: ni un intento.
+  n = 0;
+  await assert.rejects(pedirConReintento(async () => { n++; return resp(200); }, { signal: AbortSignal.abort() }), (e) => e.name === 'AbortError');
+  assert.equal(n, 0);
+});
+
+test('intentos: 0 o 1 hacen un solo intento, como antes', async () => {
+  for (const intentos of [0, 1]) {
+    let n = 0;
+    const r = await pedirConReintento(async () => { n++; return resp(503); }, { intentos, esperar: async () => {} });
+    assert.equal(r.status, 503); assert.equal(n, 1, String(intentos));
+  }
+});
+
 test('Detener corta la espera entre intentos y se libera el cuerpo de la respuesta', async () => {
   const ctrl = new AbortController();
   let cancelados = 0;

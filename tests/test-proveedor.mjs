@@ -35,6 +35,16 @@ test('mensajes de error en español y sin la key', () => {
   const t = sinSecreto('Error: key sk-secreta-123 inválida, Authorization: Bearer sk-secreta-123', 'sk-secreta-123');
   assert.ok(!t.includes('sk-secreta-123'), t);
   assert.ok(sinSecreto('x'.repeat(500)).length <= 241);
+  // Keys de cualquier largo: una corta no se reemplaza a medias, se oculta el mensaje.
+  for (const key of ['a', 'abc', 'abcd']) assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'Detalle oculto porque incluía la key.', key);
+  for (const key of ['abcdef', 'clave-larga-123456']) assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'fallo con … al final', key);
+  // Se limpia ANTES de recortar: un recorte no deja media key.
+  const larga = 'sk-' + 'x'.repeat(60);
+  assert.ok(!sinSecreto('y'.repeat(200) + larga, larga, 230).includes('xxxxxxxxxx'));
+  // Varias keys a la vez y patrones comunes sin conocer la key.
+  assert.equal(sinSecreto('a=clave-uno b=clave-dos', ['clave-uno', 'clave-dos']), 'a=… b=…');
+  assert.equal(sinSecreto('{"api_key":"sk-xyz","x":1} token=abc123 password: hunter2'), '{"api_key":"…","x":1} token=… password: …');
+  assert.equal(sinSecreto('tokens_entrada: 120'), 'tokens_entrada: 120', 'no tapa campos que solo se parecen');
 });
 
 test('leerEleccion y camposAvanzados', () => {

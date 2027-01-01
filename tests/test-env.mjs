@@ -18,6 +18,12 @@ test('actualizarEnv cambia solo las claves pedidas y respeta comentarios y fin d
   assert.equal(actualizarEnv('', { A: '1' }), 'A=1\n');
   assert.throws(() => actualizarEnv('', { A: 'x\nLLM_API_KEY=robada' }), /no válido/);
   assert.throws(() => actualizarEnv('', { 'A B': '1' }), /Clave/);
+  // Con la clave repetida, parseEnv se queda con la última: se guarda una sola línea y leer devuelve lo guardado.
+  const dup = actualizarEnv('A=1\nexport A=2\nB=x\n', { A: '3' });
+  assert.equal(dup, 'A=3\nB=x\n');
+  assert.deepEqual(parseEnv(dup), { A: '3', B: 'x' });
+  const t2 = actualizarEnv('# c\r\nLLM.MODELO=a\r\nexport LLM_API_KEY=k\r\n', { 'LLM.MODELO': 'b', LLM_API_KEY: 'k2', NUEVA: 'n' });
+  assert.deepEqual(parseEnv(t2), { 'LLM.MODELO': 'b', LLM_API_KEY: 'k2', NUEVA: 'n' }, 'leer después de guardar devuelve exactamente lo guardado');
   assert.ok(actualizarEnv('\uFEFFA=1\n', { A: '2' }).startsWith('\uFEFFA=2'), 'conserva el BOM');
 });
 
@@ -41,6 +47,51 @@ test('cargarEntorno: el entorno manda, luego el .env propio, luego el de Excel',
   assert.equal(env.LLM_API_KEY, 'propia'); assert.equal(env.fuenteKey, 'propio'); assert.equal(env.LLM_TEMPERATURE, undefined, 'con key propia no se mezcla la config de Excel');
   assert.equal(cargarEntorno({ raiz: word, entorno: { LLM_API_KEY: 'entorno' } }).LLM_API_KEY, 'entorno');
   assert.equal(cargarEntorno({ raiz: path.join(base, 'glm-excel'), entorno: {}, compartir: false }).fuenteKey, 'propio');
+});
+
+test('la key de Excel solo viaja a SU proveedor', () => {
+  const base = carpetas();
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_BASE_URL=https://api.z.ai/api/paas/v4\nLLM_API_KEY=deExcel\n');
+  const word = path.join(base, 'glm-word');
+  // Otro proveedor en el .env propio y sin key propia: no se hereda la key de Excel.
+  fs.writeFileSync(path.join(word, '.env'), 'LLM_BASE_URL=https://api.deepseek.com/v1\nLLM_MODEL=deepseek-chat\n');
+  let env = cargarEntorno({ raiz: word, entorno: {} });
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.fuenteKey, ''); assert.equal(env.sinKeyPorProveedor, true);
+  assert.equal(env.LLM_BASE_URL, 'https://api.deepseek.com/v1');
+  // Lo mismo si el otro proveedor viene del entorno.
+  fs.rmSync(path.join(word, '.env'));
+  env = cargarEntorno({ raiz: word, entorno: { LLM_BASE_URL: 'https://openrouter.ai/api/v1' } });
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.sinKeyPorProveedor, true);
+  // El mismo proveedor (otra ruta en el mismo host) sí hereda la key, y el modelo propio manda.
+  fs.writeFileSync(path.join(word, '.env'), 'LLM_BASE_URL=https://api.z.ai/api/paas/v4/\nLLM_MODEL=glm-4.6\n');
+  env = cargarEntorno({ raiz: word, entorno: {} });
+  assert.equal(env.LLM_API_KEY, 'deExcel'); assert.equal(env.LLM_MODEL, 'glm-4.6'); assert.equal(env.fuenteKey, 'glm-excel');
+  // Claves vacías (como las del .env.example) cuentan como no puestas: no borran lo heredado.
+  fs.writeFileSync(path.join(word, '.env'), 'LLM_BASE_URL=\nLLM_API_KEY=\nLLM_MODEL=\n');
+  env = cargarEntorno({ raiz: word, entorno: { LLM_API_KEY: '' } });
+  assert.equal(env.LLM_API_KEY, 'deExcel'); assert.equal(env.LLM_BASE_URL, 'https://api.z.ai/api/paas/v4'); assert.equal(env.LLM_MODEL, 'glm-5.4');
+  // Sin URL en Excel vale la de Z.ai por defecto: otra URL en la app no hereda.
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_API_KEY=deExcel\n');
+  fs.writeFileSync(path.join(word, '.env'), 'LLM_BASE_URL=https://api.deepseek.com/v1\n');
+  assert.equal(cargarEntorno({ raiz: word, entorno: {} }).LLM_API_KEY, undefined);
+});
+
+test('un .env que existe pero no se puede leer no cae en silencio a otra configuración', { skip: process.platform === 'win32' || (process.getuid && process.getuid() === 0) ? 'en Windows o como root no se puede quitar el permiso de lectura' : false }, () => {
+  const base = carpetas();
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_API_KEY=deExcel\n');
+  const propio = path.join(base, 'glm-word', '.env');
+  fs.writeFileSync(propio, 'LLM_API_KEY=propia\n');
+  fs.chmodSync(propio, 0o000);
+  try {
+    assert.throws(() => leerEnv(propio), /No pude leer/);
+    assert.throws(() => cargarEntorno({ raiz: path.join(base, 'glm-word'), entorno: {} }), /No pude leer/);
+  } finally { fs.chmodSync(propio, 0o600); }
+});
+
+test('leerEnv: un directorio en lugar del archivo también es un error, no una configuración vacía', () => {
+  const base = carpetas();
+  fs.mkdirSync(path.join(base, 'glm-word', '.env'));
+  assert.throws(() => leerEnv(path.join(base, 'glm-word', '.env')), /No pude leer/);
 });
 
 test('envDeExcel también encuentra el .env cuando la app vive dentro de glm-excel', () => {
