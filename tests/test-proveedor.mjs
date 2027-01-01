@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validarProveedor, urlChat, esHostLocal, esZai, modeloPorDefecto, listo, cabeceras, mensajeHttp, mensajeSinRespuesta, sinSecreto, leerEleccion, camposAvanzados } from '../src/proveedor.mjs';
+import { normalizarFin, validarProveedor, urlChat, esHostLocal, esZai, modeloPorDefecto, listo, cabeceras, mensajeHttp, mensajeSinRespuesta, sinSecreto, leerEleccion, camposAvanzados } from '../src/proveedor.mjs';
 
 test('validarProveedor acepta https y localhost, y rechaza lo demás con un mensaje claro', () => {
   assert.deepEqual(validarProveedor({ baseUrl: 'https://api.z.ai/api/paas/v4/', model: 'glm-5.4', apiKey: 'abc.123' }),
@@ -11,8 +11,12 @@ test('validarProveedor acepta https y localhost, y rechaza lo demás con un mens
   assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'con espacio', apiKey: 'k' }), /modelo/);
   assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'm', apiKey: 'con espacio' }), /caracteres/);
   assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'm' }), /Pega la API key/);
-  assert.equal(validarProveedor({ baseUrl: 'https://a.com/v1', model: 'm' }, { apiKey: 'guardada', host: 'a.com' }).apiKey, 'guardada', 'mismo proveedor: se mantiene la key');
-  assert.throws(() => validarProveedor({ baseUrl: 'https://otro.com', model: 'm' }, { apiKey: 'guardada', host: 'a.com' }), /Pega/, 'otro proveedor: no se reusa la key');
+  assert.equal(validarProveedor({ baseUrl: 'https://a.com/v1', model: 'm' }, { apiKey: 'guardada', baseUrl: 'https://a.com/v2' }).apiKey, 'guardada', 'mismo proveedor: se mantiene la key');
+  assert.throws(() => validarProveedor({ baseUrl: 'https://otro.com', model: 'm' }, { apiKey: 'guardada', baseUrl: 'https://a.com/v1' }), /Pega/, 'otro proveedor: no se reusa la key');
+  assert.throws(() => validarProveedor({ baseUrl: 'https://a.com:8443/v1', model: 'm' }, { apiKey: 'guardada', baseUrl: 'https://a.com/v1' }), /Pega/, 'otro puerto: otro proveedor');
+  // En la misma PC, de https a http con el mismo puerto: otro origen. La key guardada no se reusa (queda la de Ollama).
+  assert.equal(validarProveedor({ baseUrl: 'http://localhost:8080/v1', model: 'm' }, { apiKey: 'guardada', baseUrl: 'https://localhost:8080/v1' }).apiKey, 'ollama');
+  assert.throws(() => validarProveedor({ baseUrl: 'https://a.com/v1', model: 'm' }, { apiKey: 'guardada', host: 'a.com' }), /Pega/, 'sin la URL anterior no se reusa por el host');
 });
 
 test('utilidades de URL, host y cabeceras', () => {
@@ -55,6 +59,10 @@ test('mensajes de error en español y sin la key', () => {
   assert.ok(!sinSecreto('y'.repeat(200) + larga, larga, 230).includes('xxxxxxxxxx'));
   // Varias keys a la vez y patrones comunes sin conocer la key.
   assert.equal(sinSecreto('a=clave-uno b=clave-dos', ['clave-uno', 'clave-dos']), 'a=… b=…');
+  // Rotación: la key nueva empieza como la vieja. El orden en que lleguen no importa: no queda el final de la larga.
+  for (const orden of [['sk-abcd', 'sk-abcd-nueva-9'], ['sk-abcd-nueva-9', 'sk-abcd', 'sk-abcd']]) {
+    assert.equal(sinSecreto('vieja sk-abcd y nueva sk-abcd-nueva-9', orden), 'vieja … y nueva …', orden.join(','));
+  }
   assert.equal(sinSecreto('{"api_key":"sk-xyz","x":1} token=abc123 password: hunter2'), '{"api_key":"…","x":1} token=… password: …');
   assert.equal(sinSecreto('tokens_entrada: 120'), 'tokens_entrada: 120', 'no tapa campos que solo se parecen');
 });
@@ -67,4 +75,11 @@ test('leerEleccion y camposAvanzados', () => {
   assert.deepEqual(camposAvanzados('https://openrouter.ai/api/v1', { esfuerzo: 'high' }), { reasoning: { effort: 'high' } });
   assert.deepEqual(camposAvanzados('https://a.com', { temperatura: '', maxTokens: 'x', esfuerzo: 'turbo' }), {}, 'vacío o inválido no se manda');
   assert.deepEqual(camposAvanzados('https://a.com', { temperatura: 3 }), {}, 'fuera de rango no se manda');
+});
+
+test('normalizarFin deja pasar solo los motivos conocidos', () => {
+  for (const f of ['stop', 'length', 'tool_calls', 'content_filter', 'STOP']) assert.equal(normalizarFin(f), f.toLowerCase());
+  assert.equal(normalizarFin('sk-secreta en el motivo'), 'otro');
+  assert.equal(normalizarFin({ a: 1 }), 'otro');
+  assert.equal(normalizarFin(undefined), undefined); assert.equal(normalizarFin(null), undefined); assert.equal(normalizarFin(''), undefined);
 });

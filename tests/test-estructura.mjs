@@ -109,3 +109,24 @@ test('bitacora.mjs sigue igual a la de las apps mientras ellas tengan su copia',
     if (fs.existsSync(f)) assert.equal(normal(src('bitacora.mjs')), normal(fs.readFileSync(f, 'utf8')), app);
   }
 });
+
+test('verificar --procedencia: el commit declarado existe y la copia es la de ese commit', { skip: !fs.existsSync(path.join(ROOT, '.git')) && 'sin historial de git' }, async () => {
+  const { execFileSync } = await import('node:child_process');
+  const cabeza = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const limpio = execFileSync('git', ['-C', ROOT, 'status', '--porcelain', 'src', 'scripts/verificar.mjs', 'package.json'], { encoding: 'utf8' }).trim() === '';
+  const dir = app('glm-word');
+  sincronizar(dir, { commit: cabeza });
+  const core = path.join(dir, 'core');
+  if (limpio) assert.ok(verificar(core, { contra: ROOT, procedencia: true }).ok, 'la copia recién hecha es la del commit actual');
+  const info = JSON.parse(fs.readFileSync(path.join(core, 'VERSION.json'), 'utf8'));
+  for (const malo of ['0123456789abcdef0123456789abcdef01234567', 'inventado']) {
+    fs.writeFileSync(path.join(core, 'VERSION.json'), JSON.stringify({ ...info, commit: malo }));
+    const r = verificar(core, { contra: ROOT, procedencia: true });
+    assert.ok(!r.ok && /commit/.test(r.problemas.join(' ')), malo + ': ' + r.problemas.join('; '));
+    assert.ok(verificar(core, { contra: ROOT }).ok, 'sin --procedencia el contenido sigue cuadrando');
+  }
+  // Un commit real pero de otra versión de los archivos: el primero del repositorio no tiene estos módulos.
+  const primero = execFileSync('git', ['-C', ROOT, 'rev-list', '--max-parents=0', 'HEAD'], { encoding: 'utf8' }).trim().split('\n')[0];
+  fs.writeFileSync(path.join(core, 'VERSION.json'), JSON.stringify({ ...info, commit: primero }));
+  assert.ok(!verificar(core, { contra: ROOT, procedencia: true }).ok, 'un commit de otra versión no pasa');
+});

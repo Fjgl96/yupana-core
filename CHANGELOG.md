@@ -19,3 +19,8 @@
   - `sincronizar.mjs`: si falla el segundo paso del reemplazo, `core/` vuelve a su lugar.
   - Un tiempo agotado durante la espera de un reintento sale como `TimeoutError`, no como Detener.
   - CI: verifica la copia que cada app trae en su rama antes de copiar este core.
+- Tras la tercera revisión de Astra (1 de enero de 2027):
+  - `validarProveedor` mantiene la key guardada solo con el mismo origen (protocolo, host y puerto), la misma regla que `cargarEntorno`.
+  - `sinSecreto` quita repetidas y tapa primero las keys más largas: al rotar una key que empieza como la anterior, no queda su final a la vista.
+  - Nuevo `normalizarFin`: solo los motivos conocidos de `finish_reason` van a la bitácora y la consola; cualquier otro queda como «otro».
+  - `verificar.mjs --procedencia`: el commit que declara `VERSION.json` existe en yupana-core y la copia es la de ese commit. La CI lo comprueba con el historial completo.
