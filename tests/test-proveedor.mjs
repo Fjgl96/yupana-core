@@ -36,7 +36,11 @@ test('mensajes de error en español y sin la key', () => {
   assert.ok(!t.includes('sk-secreta-123'), t);
   assert.ok(sinSecreto('x'.repeat(500)).length <= 241);
   // Keys de cualquier largo: una corta no se reemplaza a medias, se oculta el mensaje.
-  for (const key of ['a', 'abc', 'abcd']) assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'Detalle oculto porque incluía la key.', key);
+  for (const key of ['a', 'abc', 'abcd']) {
+    assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'fallo con … al final', key);
+    assert.equal(sinSecreto(`{"key":"${key}"} (${key})`, key), '{"key":"…"} (…)', key);
+  }
+  assert.equal(sinSecreto('unknown parameter tool_stream', 'k'), 'unknown parameter tool_stream', 'una key corta no rompe otras palabras');
   for (const key of ['abcdef', 'clave-larga-123456']) assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'fallo con … al final', key);
   // Se limpia ANTES de recortar: un recorte no deja media key.
   const larga = 'sk-' + 'x'.repeat(60);

@@ -69,17 +69,18 @@ export function mensajeSinRespuesta(error, baseUrl) {
 
 // Quita la key (o varias) de un texto antes de mostrarlo o guardarlo, y después lo acorta (primero se limpia, así un
 // recorte nunca deja media key a la vista). Una key de 6 caracteres o más se reemplaza donde aparezca. Una más corta
-// no se puede reemplazar sin romper el texto, así que si aparece se oculta el mensaje entero. También tapa lo que
-// venga después de «Bearer», «api_key=», «token:» o «authorization».
+// se reemplaza cuando aparece como palabra suelta (entre comillas, espacios o signos), que es como la repite un
+// proveedor; reemplazarla también dentro de otras palabras («k» en «unknown») rompería el mensaje. También tapa lo
+// que venga después de «Bearer», «api_key=», «token:», «password» o «authorization».
+function escaparRe(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 export function sinSecreto(texto, secretos, largo) {
   var t = String(texto == null ? '' : texto);
   var lista = Array.isArray(secretos) ? secretos : [secretos];
   for (var i = 0; i < lista.length; i++) {
     var k = lista[i] == null ? '' : String(lista[i]);
-    if (!k) continue;
-    if (t.indexOf(k) < 0) continue;
+    if (!k || t.indexOf(k) < 0) continue;
     if (k.length >= 6) t = t.split(k).join('…');
-    else return 'Detalle oculto porque incluía la key.';
+    else t = t.replace(new RegExp('(^|[^A-Za-z0-9_\\-.])' + escaparRe(k) + '(?=$|[^A-Za-z0-9_\\-.])', 'g'), '$1…');
   }
   t = t.replace(/Bearer\s+[\x21-\x7e]+/gi, 'Bearer …')
     .replace(/((?:api[_-]?key|x-api-key|token|authorization|password|secret)["']?\s*[:=]\s*["']?)[^\s"',;}]+/gi, '$1…')
