@@ -63,7 +63,7 @@ export function validarProveedor(input, actual) {
 // finish_reason tal como llega del proveedor va a la bitácora y a la consola: solo se aceptan los motivos conocidos de
 // las API compatibles con OpenAI; cualquier otro texto se guarda como «otro», para que un proveedor no pueda meter lo
 // que quiera en los logs.
-var FINES = ['stop', 'length', 'tool_calls', 'content_filter', 'function_call', 'end_turn', 'max_tokens', 'eos', 'network_error', 'sensitive'];
+var FINES = ['stop', 'length', 'tool_calls', 'content_filter', 'function_call', 'end_turn', 'max_tokens', 'eos', 'network_error', 'sensitive', 'model_context_window_exceeded'];
 export function normalizarFin(fin) {
   if (fin === undefined || fin === null || fin === '') return undefined;
   var f = String(fin).toLowerCase();
