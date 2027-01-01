@@ -30,7 +30,7 @@ Clona las apps en carpetas hermanas (`../glm-excel`, `../glm-word`…): las prue
 
 ## Reglas
 1. `npm test` pasa antes de cada commit, con las apps al lado. Nunca borres ni saltes una prueba para que pase.
-2. Lo que corre en el navegador no importa módulos de Node ni usa `?.` ni `??` (Excel corre en el navegador de Office). `tests/test-estructura.mjs` lo vigila.
+2. El código del core que corre en el navegador no importa módulos de Node ni usa `?.` ni `??`, porque también lo carga el navegador de Office de versiones antiguas. `tests/test-estructura.mjs` lo vigila. La regla es del código compartido: cada app decide la suya para sus propios archivos (en Excel, `src/agent.js` y `analisis.js` la siguen; la extensión pide Chrome 116 o posterior).
 3. La key nunca aparece en un mensaje, un log ni un error: todo error pasa por `errorPublico` o `errorDiagnostico` (o `sinSecreto`) antes de ir al panel, la consola o la bitácora.
 4. Un cambio de comportamiento del core es un cambio en las cuatro apps. Escribe la propuesta con la plantilla de glm-excel (`docs/propuestas/`), y después de unirlo, copia el core a cada app en su propio PR con sus pruebas en verde.
 5. Los campos de la bitácora solo se agregan: nunca se renombran ni se quitan.
