@@ -1,0 +1,38 @@
+name: pruebas
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  npm-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [18, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+  # Con las cuatro apps al lado, las pruebas comparan las copias que todavía tienen (cifras, bitácora) y no se saltan.
+  con-las-apps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: yupana-core
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clonar las apps al lado
+        run: for r in glm-excel glm-ppt glm-word glm-browser; do git clone --depth 1 "https://github.com/Fjgl96/$r" "$r"; done
+      - name: Pruebas sin saltos
+        working-directory: yupana-core
+        run: |
+          npm test 2>&1 | tee salida.txt
+          if grep -q "^# skipped [1-9]" salida.txt; then echo "Alguna prueba se saltó aunque las apps están al lado"; exit 1; fi

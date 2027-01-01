@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validarProveedor, urlChat, esHostLocal, esZai, modeloPorDefecto, listo, cabeceras, mensajeHttp, mensajeSinRespuesta, sinSecreto, leerEleccion, camposAvanzados } from '../src/proveedor.mjs';
+
+test('validarProveedor acepta https y localhost, y rechaza lo demás con un mensaje claro', () => {
+  assert.deepEqual(validarProveedor({ baseUrl: 'https://api.z.ai/api/paas/v4/', model: 'glm-5.4', apiKey: 'abc.123' }),
+    { baseUrl: 'https://api.z.ai/api/paas/v4', model: 'glm-5.4', apiKey: 'abc.123', host: 'api.z.ai' });
+  assert.equal(validarProveedor({ baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:14b' }).apiKey, 'ollama');
+  assert.throws(() => validarProveedor({ baseUrl: 'http://api.z.ai', model: 'x', apiKey: 'k' }), /https/);
+  assert.throws(() => validarProveedor({ baseUrl: 'no es url', model: 'x', apiKey: 'k' }), /no es válida/);
+  assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'con espacio', apiKey: 'k' }), /modelo/);
+  assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'm', apiKey: 'con espacio' }), /caracteres/);
+  assert.throws(() => validarProveedor({ baseUrl: 'https://a.com', model: 'm' }), /Pega la API key/);
+  assert.equal(validarProveedor({ baseUrl: 'https://a.com/v1', model: 'm' }, { apiKey: 'guardada', host: 'a.com' }).apiKey, 'guardada', 'mismo proveedor: se mantiene la key');
+  assert.throws(() => validarProveedor({ baseUrl: 'https://otro.com', model: 'm' }, { apiKey: 'guardada', host: 'a.com' }), /Pega/, 'otro proveedor: no se reusa la key');
+});
+
+test('utilidades de URL, host y cabeceras', () => {
+  assert.equal(urlChat('https://a.com/v1///'), 'https://a.com/v1/chat/completions');
+  assert.ok(esHostLocal('localhost:3000') && esHostLocal('127.0.0.1') && esHostLocal('[::1]') && !esHostLocal('localhost.evil.com'));
+  assert.ok(esZai('https://api.z.ai/api/paas/v4') && esZai('https://open.bigmodel.cn/x') && !esZai('https://z.ai.evil.com'));
+  assert.equal(modeloPorDefecto('https://api.z.ai/api/paas/v4'), 'glm-5.4');
+  assert.equal(modeloPorDefecto('https://api.deepseek.com/v1'), '');
+  assert.ok(listo({ baseUrl: 'http://localhost:11434/v1', model: 'q' }) && !listo({ baseUrl: 'https://a.com', model: 'm' }));
+  assert.deepEqual(cabeceras('k'), { 'Content-Type': 'application/json', Authorization: 'Bearer k' });
+  assert.deepEqual(cabeceras(''), { 'Content-Type': 'application/json' });
+});
+
+test('mensajes de error en español y sin la key', () => {
+  assert.match(mensajeHttp(401), /rechazó la key/);
+  assert.match(mensajeHttp(429), /limitando/);
+  assert.match(mensajeHttp(503), /problema/);
+  assert.match(mensajeSinRespuesta({ name: 'TimeoutError' }), /tardó/);
+  assert.match(mensajeSinRespuesta(new Error('x'), 'http://localhost:11434/v1'), /Ollama/);
+  const t = sinSecreto('Error: key sk-secreta-123 inválida, Authorization: Bearer sk-secreta-123', 'sk-secreta-123');
+  assert.ok(!t.includes('sk-secreta-123'), t);
+  assert.ok(sinSecreto('x'.repeat(500)).length <= 241);
+});
+
+test('leerEleccion y camposAvanzados', () => {
+  const j = { choices: [{ message: { content: 'hola', reasoning_content: 'pienso', tool_calls: [{ id: 1 }] }, finish_reason: 'stop' }], usage: { prompt_tokens: 3 } };
+  assert.deepEqual(leerEleccion(j), { contenido: 'hola', razonamiento: 'pienso', herramientas: [{ id: 1 }], fin: 'stop', usage: { prompt_tokens: 3 } });
+  assert.deepEqual(leerEleccion(null), { contenido: '', razonamiento: '', herramientas: [], fin: '', usage: null });
+  assert.deepEqual(camposAvanzados('https://api.z.ai/api/paas/v4', { temperatura: '0.3', maxTokens: '4096', esfuerzo: 'low' }), { temperature: 0.3, max_tokens: 4096, reasoning_effort: 'low' });
+  assert.deepEqual(camposAvanzados('https://openrouter.ai/api/v1', { esfuerzo: 'high' }), { reasoning: { effort: 'high' } });
+  assert.deepEqual(camposAvanzados('https://a.com', { temperatura: '', maxTokens: 'x', esfuerzo: 'turbo' }), {}, 'vacío o inválido no se manda');
+  assert.deepEqual(camposAvanzados('https://a.com', { temperatura: 3 }), {}, 'fuera de rango no se manda');
+});
