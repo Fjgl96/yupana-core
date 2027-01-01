@@ -41,6 +41,14 @@ test('mensajes de error en español y sin la key', () => {
     assert.equal(sinSecreto(`{"key":"${key}"} (${key})`, key), '{"key":"…"} (…)', key);
   }
   assert.equal(sinSecreto('unknown parameter tool_stream', 'k'), 'unknown parameter tool_stream', 'una key corta no rompe otras palabras');
+  // Cualquier largo, antes de un punto final o de un guion, o entre comillas: siempre se tapa.
+  for (const key of ['q', 'q7z', 'q7zw', 'q7zwx', 'q7zwxy']) {
+    for (const [texto, esperado] of [[`key ${key}.`, 'key ….'], [`key ${key}-fin`, 'key …-fin'], [`"${key}"`, '"…"'], [`${key}`, '…']]) {
+      assert.equal(sinSecreto(texto, key), esperado, `${key} en «${texto}»`);
+    }
+  }
+  // Desde 4 caracteres se reemplaza donde aparezca, también dentro de otra palabra.
+  assert.equal(sinSecreto('xxq7zwyy', 'q7zw'), 'xx…yy');
   for (const key of ['abcdef', 'clave-larga-123456']) assert.equal(sinSecreto(`fallo con ${key} al final`, key), 'fallo con … al final', key);
   // Se limpia ANTES de recortar: un recorte no deja media key.
   const larga = 'sk-' + 'x'.repeat(60);

@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { sincronizar, SOLO_NODE } from '../scripts/sincronizar.mjs';
+import { sincronizar, reemplazar, SOLO_NODE } from '../scripts/sincronizar.mjs';
 import { verificar } from '../scripts/verificar.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -80,6 +80,21 @@ test('sincronizar solo copia a apps de Yupana y no deja core/ a medias si algo f
     finally { fs.chmodSync(dir, 0o700); }
     assert.equal(fs.readFileSync(path.join(dir, 'core', 'VERSION.json'), 'utf8'), antes, 'core/ quedó como estaba');
   }
+});
+
+test('si el reemplazo falla a mitad de camino, core/ vuelve a estar como antes', () => {
+  const dir = app('glm-excel');
+  sincronizar(dir, { commit: 'bueno' });
+  const core = path.join(dir, 'core');
+  const antes = fs.readFileSync(path.join(core, 'VERSION.json'), 'utf8');
+  const nuevo = path.join(dir, '.core-nuevo-prueba');
+  fs.mkdirSync(nuevo); fs.writeFileSync(path.join(nuevo, 'VERSION.json'), '{}');
+  // El primer renameSync (core/ a su respaldo) funciona; el segundo (la copia nueva a core/) falla.
+  let llamadas = 0;
+  const fsFalla = { ...fs, renameSync: (a, b) => { if (++llamadas === 2) throw new Error('disco lleno'); return fs.renameSync(a, b); } };
+  assert.throws(() => reemplazar(core, nuevo, fsFalla), /disco lleno/);
+  assert.equal(fs.readFileSync(path.join(core, 'VERSION.json'), 'utf8'), antes, 'core/ volvió a su lugar');
+  assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith('core.viejo')), [], 'sin respaldo suelto');
 });
 
 test('la lista de archivos solo de Node es la misma en sincronizar y en verificar', async () => {

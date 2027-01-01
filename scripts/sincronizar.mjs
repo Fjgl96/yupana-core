@@ -69,15 +69,26 @@ export function sincronizar(destinoApp, { navegador, commit = commitActual(), fo
       '`node core/verificar.mjs` falla si algún archivo se editó aquí.\n');
     const r = verificar(nuevo, { contra: RAIZ });
     if (!r.ok) throw new Error('La copia nueva no pasó la verificación: ' + r.problemas.join('; '));
-    const viejo = destino + '.viejo-' + process.pid;
-    if (fs.existsSync(destino)) fs.renameSync(destino, viejo);
-    fs.renameSync(nuevo, destino);
-    fs.rmSync(viejo, { recursive: true, force: true });
+    reemplazar(destino, nuevo);
     return info;
   } catch (e) {
     fs.rmSync(nuevo, { recursive: true, force: true });
     throw e;
   }
+}
+
+// Cambia la carpeta core/ por la copia nueva. Si el segundo paso falla, la anterior vuelve a su lugar: core/ nunca
+// queda vacía ni a medias. fsImpl es para las pruebas (simular un fallo en el medio).
+export function reemplazar(destino, nuevo, fsImpl = fs) {
+  const viejo = destino + '.viejo-' + process.pid;
+  const habia = fsImpl.existsSync(destino);
+  if (habia) fsImpl.renameSync(destino, viejo);
+  try { fsImpl.renameSync(nuevo, destino); }
+  catch (e) {
+    if (habia) fs.renameSync(viejo, destino);
+    throw e;
+  }
+  if (habia) fs.rmSync(viejo, { recursive: true, force: true });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

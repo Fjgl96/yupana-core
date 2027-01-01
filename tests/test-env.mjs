@@ -111,3 +111,49 @@ test('escribirEnv parte de la plantilla y escribe de forma atómica', () => {
   assert.ok(!fs.existsSync(archivo + '.tmp'));
   assert.deepEqual(leerEnv(path.join(base, 'no-existe')), {});
 });
+
+test('la key va solo al origen completo de su URL: protocolo, host y puerto, y nunca con una URL inválida', () => {
+  const base = carpetas();
+  const word = path.join(base, 'glm-word');
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_BASE_URL=https://prov.test/v1\nLLM_API_KEY=deExcel\n');
+  const con = (propio, entorno = {}) => {
+    if (propio === null) fs.rmSync(path.join(word, '.env'), { force: true }); else fs.writeFileSync(path.join(word, '.env'), propio);
+    return cargarEntorno({ raiz: word, entorno });
+  };
+  // Mismo host, de https a http: otro origen, no hereda.
+  let env = con('LLM_BASE_URL=http://prov.test/v1\n');
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.urlInvalida, true, 'http fuera de la PC no es una URL válida');
+  // Mismo host, otro puerto: otro origen.
+  env = con('LLM_BASE_URL=https://prov.test:8443/v1\n');
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.sinKeyPorProveedor, true);
+  // URL propia inválida: no hereda, aunque Excel también tuviera una inválida.
+  env = con('LLM_BASE_URL=no es una url\n');
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.urlInvalida, true);
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_BASE_URL=tampoco\nLLM_API_KEY=deExcel\n');
+  env = con('LLM_BASE_URL=no es una url\n');
+  assert.equal(env.LLM_API_KEY, undefined, 'dos URL inválidas no son «el mismo proveedor»');
+  env = con(null);
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.urlInvalida, true, 'la URL de Excel tampoco sirve');
+  // http sí vale para un modelo en la misma PC.
+  fs.writeFileSync(path.join(base, 'glm-excel', '.env'), 'LLM_BASE_URL=http://localhost:11434/v1\nLLM_API_KEY=ollama\n');
+  env = con(null);
+  assert.equal(env.LLM_API_KEY, 'ollama'); assert.equal(env.fuenteKey, 'glm-excel');
+});
+
+test('una key propia no se mezcla con una URL de otra capa que apunta a otro proveedor', () => {
+  const base = carpetas();
+  const word = path.join(base, 'glm-word');
+  // Key y URL en el .env propio; el entorno cambia la URL a otro proveedor: la key del .env no viaja allá.
+  fs.writeFileSync(path.join(word, '.env'), 'LLM_BASE_URL=https://prov-a.test/v1\nLLM_API_KEY=keyA\n');
+  let env = cargarEntorno({ raiz: word, entorno: { LLM_BASE_URL: 'https://prov-b.test/v1' } });
+  assert.equal(env.LLM_API_KEY, undefined); assert.equal(env.sinKeyPorProveedor, true); assert.equal(env.LLM_BASE_URL, 'https://prov-b.test/v1');
+  // Con la misma URL (solo otra ruta), sí.
+  env = cargarEntorno({ raiz: word, entorno: { LLM_BASE_URL: 'https://prov-a.test/v2' } });
+  assert.equal(env.LLM_API_KEY, 'keyA'); assert.equal(env.fuenteKey, 'propio');
+  // Key y URL en el entorno: van juntas, mande lo que mande el .env.
+  env = cargarEntorno({ raiz: word, entorno: { LLM_BASE_URL: 'https://prov-b.test/v1', LLM_API_KEY: 'keyB' } });
+  assert.equal(env.LLM_API_KEY, 'keyB'); assert.equal(env.LLM_BASE_URL, 'https://prov-b.test/v1');
+  // Key en el entorno sin URL en el entorno: va con la URL del .env.
+  env = cargarEntorno({ raiz: word, entorno: { LLM_API_KEY: 'keyB' } });
+  assert.equal(env.LLM_API_KEY, 'keyB'); assert.equal(env.LLM_BASE_URL, 'https://prov-a.test/v1');
+});

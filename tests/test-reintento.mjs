@@ -69,3 +69,17 @@ test('Detener corta la espera entre intentos y se libera el cuerpo de la respues
   await assert.rejects(pedirConReintento(async () => r503, { signal: ctrl.signal, esperar: async () => { ctrl.abort(); } }), (e) => e.name === 'AbortError');
   assert.equal(cancelados, 1);
 });
+
+test('un tiempo agotado durante la espera se informa como tiempo agotado, no como Detener', async () => {
+  let n = 0;
+  const signal = AbortSignal.timeout(30);
+  await assert.rejects(
+    pedirConReintento(async () => { n++; return { status: 503, headers: { get: () => null } }; }, { signal }),
+    (e) => e.name === 'TimeoutError');
+  assert.equal(n, 1, 'no hizo otro intento');
+  const ctrl = new AbortController();
+  setTimeout(() => ctrl.abort(), 20);
+  await assert.rejects(
+    pedirConReintento(async () => ({ status: 503, headers: { get: () => null } }), { signal: ctrl.signal }),
+    (e) => e.name === 'AbortError');
+});

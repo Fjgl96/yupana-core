@@ -49,6 +49,17 @@ jobs:
           set -euo pipefail
           npm test 2>&1 | tee salida.txt
           if grep -Eq '^(# |ℹ )skipped [1-9]' salida.txt; then echo "Alguna prueba se saltó aunque las apps están al lado"; exit 1; fi
+      # Primero, la copia que cada app trae en su rama, tal cual: si no es igual a este core, la app no se
+      # volvió a sincronizar. Solo en la rama del cambio: main puede ir una versión atrás.
+      - name: Las copias de las apps son iguales a este core
+        shell: bash
+        run: |
+          set -euo pipefail
+          for r in glm-excel glm-ppt glm-word glm-browser; do
+            if [ "$(git -C "$r" rev-parse --abbrev-ref HEAD)" = "$RAMA_APPS" ]; then
+              node yupana-core/scripts/verificar.mjs "$r/core" --contra yupana-core
+            else echo "$r: en main, se salta"; fi
+          done
       - name: Copiar este core a cada app y correr sus pruebas
         shell: bash
         run: |
