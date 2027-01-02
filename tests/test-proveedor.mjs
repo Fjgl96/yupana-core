@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizarFin, validarProveedor, urlChat, esHostLocal, esZai, modeloPorDefecto, listo, cabeceras, mensajeHttp, mensajeSinRespuesta, sinSecreto, leerEleccion, camposAvanzados } from '../src/proveedor.mjs';
+import { normalizarFin, validarProveedor, urlChat, esHostLocal, esZai, modeloPorDefecto, listo, cabeceras, mensajeHttp, mensajeSinRespuesta, sinSecreto, leerEleccion, camposAvanzados, esDeepSeek, recibeEsfuerzo, pideRazonamiento } from '../src/proveedor.mjs';
 
 test('validarProveedor acepta https y localhost, y rechaza lo demás con un mensaje claro', () => {
   assert.deepEqual(validarProveedor({ baseUrl: 'https://api.z.ai/api/paas/v4/', model: 'glm-5.4', apiKey: 'abc.123' }),
@@ -82,4 +82,14 @@ test('normalizarFin deja pasar solo los motivos conocidos', () => {
   assert.equal(normalizarFin('sk-secreta en el motivo'), 'otro');
   assert.equal(normalizarFin({ a: 1 }), 'otro');
   assert.equal(normalizarFin(undefined), undefined); assert.equal(normalizarFin(null), undefined); assert.equal(normalizarFin(''), undefined);
+});
+
+test('recibeEsfuerzo y pideRazonamiento: por proveedor; uno desconocido queda como antes', () => {
+  const casos = [['https://api.z.ai/api/paas/v4', true, false], ['https://openrouter.ai/api/v1', true, true], ['https://api.deepseek.com', true, true], ['http://localhost:11434/v1', false, false], ['https://otro.test/v1', false, false], ['', false, false]];
+  for (const [u, esfuerzo, razon] of casos) { assert.equal(recibeEsfuerzo(u), esfuerzo, u); assert.equal(pideRazonamiento(u), razon, u); }
+});
+
+test('esDeepSeek: su API o su modelo en OpenRouter, no otros', () => {
+  for (const [u, m] of [['https://api.deepseek.com', 'deepseek-flash'], ['https://api.deepseek.com/v1', ''], ['https://openrouter.ai/api/v1', 'deepseek/deepseek-v4.1-flash-1214'], ['https://openrouter.ai/api/v1', '~deepseek/deepseek-flash-latest']]) assert.equal(esDeepSeek(u, m), true, u + ' ' + m);
+  for (const [u, m] of [['https://api.z.ai/api/paas/v4', 'glm-5.4'], ['https://openrouter.ai/api/v1', 'z-ai/glm-4.6'], ['https://nodeepseek.com/v1', 'deepseek-flash'], ['http://localhost:11434/v1', 'deepseek-r1'], ['', undefined]]) assert.equal(esDeepSeek(u, m), false, u + ' ' + m);
 });
