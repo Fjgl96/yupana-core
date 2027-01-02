@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.2.0 (próxima)
+- Llavero (`llavero-node.mjs`): la key sale del `.env` y se guarda en la carpeta de configuración del usuario, cifrada con la protección de datos de Windows (DPAPI, solo ese usuario en esa PC). En otros sistemas, con permisos 600. La key se guarda con el origen de su URL y solo se entrega a ese origen. La key nunca pasa por la línea de comandos de PowerShell.
+- `cargarEntorno` usa la key del llavero cuando ningún `.env` ni el entorno traen una: para Excel como su key, para Word y PowerPoint como la de Excel. Nuevas propiedades `keyProtegida` y `llaveroError` para el arranque.
+- `moverKeyAlLlavero` pasa la key del `.env` de Excel al llavero y borra la línea solo después de leerla de vuelta.
+
 ## 0.1.0 (1 de enero de 2027)
 - Primera versión: cifras, reintentos, proveedor, `.env`, política de confirmación y bitácora, tomados de lo que ya tenían copiado Excel, PowerPoint, Word y el navegador.
 - `parseEnv` acepta la marca BOM del Bloc de notas (el lector de Excel no la quitaba).
