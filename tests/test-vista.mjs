@@ -23,7 +23,8 @@ test('leerDefectos: sin defectos no es lo mismo que una respuesta que no se enti
   assert.equal(leerDefectos('Se ve bien.'), null);
   assert.equal(leerDefectos('{"ok":true}'), null);
   assert.equal(leerDefectos('{"defectos":"ninguno"}'), null);
-  for (const raro of ['[{"problema":"texto cortado"}]', '[null]', '[{"que":""}]']) assert.equal(leerDefectos('{"defectos":' + raro + '}'), null, raro);
+  for (const raro of ['[{"problema":"texto cortado"}]', '[null]', '[{"que":""}]', '[false]', '[{"que":{}}]', '[{"que":7}]', '[["x"]]']) assert.equal(leerDefectos('{"defectos":' + raro + '}'), null, raro);
+  assert.deepEqual(leerDefectos('{"defectos":[{"que":"Texto cortado","donde":{"x":1}},false]}'), [{ que: 'Texto cortado', donde: '', arreglo: '' }]);
   assert.equal(leerObjeto('[1]'), null);
 });
 
