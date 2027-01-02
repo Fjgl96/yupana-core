@@ -1,6 +1,6 @@
 {
   "name": "yupana-core",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Base común de Yupana: conexión al proveedor, reintentos, chequeo de cifras, política de confirmación, configuración y bitácora, compartida por Yupana para Excel, Word, PowerPoint y el navegador.",
   "license": "MIT",
   "private": true,

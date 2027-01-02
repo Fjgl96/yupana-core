@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.4.0 (en revisión)
+- `config-node.mjs`: probar y guardar el proveedor, el modelo y la key, sacado de Excel. Word y PowerPoint ya pueden cambiar de proveedor, y el cambio vale para las tres apps.
+- `panel.css`, `panel-config.js` y `panel-chat.js`: el diseño, el formulario de conexión y la conversación de los paneles de Office, en un solo lugar. El navegador no los recibe.
+- `cargarEntorno`: sin Yupana para Excel al lado, la key del llavero va con la URL propia de la app.
+
 ## 0.3.0 (en revisión)
 - La revisión de cifras distingue moneda, signo, unidad, repeticiones y cambios de sentido en español. Una reescritura conserva las cifras y un resumen puede seleccionar datos. La revisión de citas usa solo las visibles.
 - El lector trata 0,125 y 0.125 como decimales. La lista pública de números sigue sin repetir valores.

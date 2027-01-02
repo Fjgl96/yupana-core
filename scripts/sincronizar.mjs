@@ -11,7 +11,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { verificar, SOLO_NODE } from './verificar.mjs';
+import { verificar, SOLO_NODE, PANEL } from './verificar.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export { SOLO_NODE };
@@ -23,7 +23,7 @@ export const aJs = (texto) => String(texto).replace(/(from\s+['"]\.\/[\w-]+)\.mj
 export const huella = (texto) => crypto.createHash('sha256').update(String(texto).replace(/\r\n/g, '\n')).digest('hex');
 
 export function archivosCore({ navegador = false } = {}) {
-  return fs.readdirSync(path.join(RAIZ, 'src')).filter((f) => f.endsWith('.mjs') && !(navegador && SOLO_NODE.includes(f))).sort();
+  return fs.readdirSync(path.join(RAIZ, 'src')).filter((f) => f.endsWith('.mjs') && !(navegador && SOLO_NODE.includes(f))).concat(navegador ? [] : PANEL).sort();
 }
 
 function commitActual() {
