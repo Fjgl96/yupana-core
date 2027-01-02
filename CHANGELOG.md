@@ -1,7 +1,7 @@
 # Cambios
 
 ## 0.5.0 (en revisión)
-- `vista.mjs`: la revisión visual común: qué modelo mira, con qué instrucciones y cómo se leen los defectos.
+- `vista.mjs`: la revisión visual común: qué modelo mira, con qué instrucciones y cómo se leen los defectos. Una lista de defectos que no se entiende cuenta como respuesta inválida, no como «sin defectos».
 - `esDeepSeek(url, modelo)`: reconoce DeepSeek en su API o en OpenRouter, para mandarle el esfuerzo y devolverle el razonamiento que exige.
 - El formulario propone `deepseek-flash` (V4.1 Flash, hoy la versión 1214) en lugar de `deepseek-chat`, ya retirado; en OpenRouter, `deepseek/deepseek-v4.1-flash-1214`.
 - `recibeEsfuerzo(url)` y `pideRazonamiento(url)`: a Z.ai, OpenRouter y DeepSeek se les dice cuánto razonar, y a los dos últimos se les devuelve su razonamiento.

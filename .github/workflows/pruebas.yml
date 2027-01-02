@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           for r in glm-excel glm-ppt glm-word glm-browser; do
-            if [ "$(git -C "$r" rev-parse --abbrev-ref HEAD)" = "$RAMA_APPS" ]; then
+            if [ "$RAMA_APPS" != main ] && [ "$(git -C "$r" rev-parse --abbrev-ref HEAD)" = "$RAMA_APPS" ]; then
               node yupana-core/scripts/verificar.mjs "$r/core" --contra yupana-core --procedencia
             else echo "$r: en main, se salta"; fi
           done
