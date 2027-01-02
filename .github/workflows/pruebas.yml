@@ -1,0 +1,75 @@
+name: pruebas
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  npm-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [18, 22]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm test
+  # Con las cuatro apps al lado: las pruebas del core comparan las copias que todavía tienen (cifras, bitácora) y no se
+  # saltan; después se copia ESTE core a cada app y se corren sus pruebas, para probar la combinación que se va a unir.
+  # RAMA_APPS es la rama de las apps que acompaña a este cambio; si una app no la tiene, se usa main.
+  con-las-apps:
+    runs-on: ubuntu-latest
+    env:
+      RAMA_APPS: agente/usar-core
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: yupana-core
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Clonar las apps al lado
+        shell: bash
+        run: |
+          set -euo pipefail
+          for r in glm-excel glm-ppt glm-word glm-browser; do
+            if git ls-remote --exit-code --heads "https://github.com/Fjgl96/$r" "$RAMA_APPS" >/dev/null; then rama="$RAMA_APPS"; else rama=main; fi
+            echo "$r: $rama"
+            git clone --depth 1 --branch "$rama" "https://github.com/Fjgl96/$r" "$r"
+          done
+      - name: Pruebas del core sin saltos
+        working-directory: yupana-core
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm test 2>&1 | tee salida.txt
+          if grep -Eq '^(# |ℹ )skipped [1-9]' salida.txt; then echo "Alguna prueba se saltó aunque las apps están al lado"; exit 1; fi
+      # Primero, la copia que cada app trae en su rama, tal cual: si no es igual a este core, la app no se
+      # volvió a sincronizar. Con --procedencia, además, el commit que declara existe aquí y la copia es la de ese commit.
+      # Solo en la rama del cambio: main puede ir una versión atrás.
+      - name: Las copias de las apps son iguales a este core
+        shell: bash
+        run: |
+          set -euo pipefail
+          for r in glm-excel glm-ppt glm-word glm-browser; do
+            if [ "$(git -C "$r" rev-parse --abbrev-ref HEAD)" = "$RAMA_APPS" ]; then
+              node yupana-core/scripts/verificar.mjs "$r/core" --contra yupana-core --procedencia
+            else echo "$r: en main, se salta"; fi
+          done
+      - name: Copiar este core a cada app y correr sus pruebas
+        shell: bash
+        run: |
+          set -euo pipefail
+          for r in glm-excel glm-ppt glm-word glm-browser; do
+            node yupana-core/scripts/sincronizar.mjs "$r"
+            node yupana-core/scripts/verificar.mjs "$r/core" --contra yupana-core
+            (cd "$r" && npm test)
+          done
