@@ -26,6 +26,8 @@ Clona las apps en carpetas hermanas (`../glm-excel`, `../glm-word`…): las prue
 | `src/env-node.mjs` | Leer y escribir el `.env` en disco, y de dónde sale la key de cada app (entorno, `.env` propio, `.env` de Excel). La key de Excel solo se hereda con su proveedor; un `.env` que existe y no se puede leer es un error, no una configuración vacía. | Solo Node |
 | `src/llavero-node.mjs` | La key fuera del `.env`: en la carpeta de configuración del usuario (`%APPDATA%\Yupana`, `~/.config/yupana`, o `YUPANA_CONFIG_DIR`), cifrada con DPAPI (alcance del usuario) en Windows y con permisos 600 en los demás sistemas. Se guarda con el origen de su URL y solo se entrega a ese origen. Dentro de `node --test` no hay carpeta por defecto. `cargarEntorno` la usa como la key de Excel cuando ningún `.env` trae una; `moverKeyAlLlavero` pasa la del `.env` de Excel al llavero. | Solo Node |
 | `src/bitacora.mjs` | Bitácora JSONL común. Hoy es **idéntica** a la `bitacora.mjs` de glm-excel, glm-ppt y glm-word: no la cambies hasta que las tres usen la de `core/`. | Solo Node |
+| `src/config-node.mjs` | Probar y guardar el proveedor, el modelo y la key (`.env` y llavero, con vuelta atrás si algo falla) y atender `/api/config` en Word y PowerPoint. | Solo Node |
+| `src/panel.css`, `src/panel-config.js`, `src/panel-chat.js` | Interfaz común de los paneles de Office: diseño, formulario de conexión y conversación (el hilo, solo Word y PowerPoint). | Paneles de Office |
 | `src/index.mjs` | Exporta todo lo que corre en el navegador. | Node y navegador |
 | `scripts/sincronizar.mjs`, `scripts/verificar.mjs` | Copiar el core a una app y comprobar la copia. | Node |
 
