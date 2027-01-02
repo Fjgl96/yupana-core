@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.3.0 (en revisión)
+- La revisión de cifras distingue moneda, signo, unidad, repeticiones y cambios de sentido en español. Una reescritura conserva las cifras y un resumen puede seleccionar datos. La revisión de citas usa solo las visibles.
+- El lector trata 0,125 y 0.125 como decimales. La lista pública de números sigue sin repetir valores.
+- Word y PowerPoint comparten las reglas de dirección de una afirmación. Son señales para revisar un borrador y no sustituyen la lectura del documento.
+
 ## 0.2.0 (próxima)
 - Llavero (`llavero-node.mjs`): la key sale del `.env` y se guarda en la carpeta de configuración del usuario, cifrada con la protección de datos de Windows (DPAPI, solo ese usuario en esa PC). En otros sistemas, con permisos 600. La key se guarda con el origen de su URL y solo se entrega a ese origen. La key nunca pasa por la línea de comandos de PowerShell.
 - `cargarEntorno` usa la key del llavero cuando ningún `.env` ni el entorno traen una: para Excel como su key, para Word y PowerPoint como la de Excel. Nuevas propiedades `keyProtegida` y `llaveroError` para el arranque.
