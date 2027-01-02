@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.5.0 (en revisión)
+- `vista.mjs`: la revisión visual común: qué modelo mira, con qué instrucciones y cómo se leen los defectos.
+- `esDeepSeek(url, modelo)`: reconoce DeepSeek en su API o en OpenRouter, para mandarle el esfuerzo y devolverle el razonamiento que exige.
+- El formulario propone `deepseek-flash` (V4.1 Flash, hoy la versión 1214) en lugar de `deepseek-chat`, ya retirado; en OpenRouter, `deepseek/deepseek-v4.1-flash-1214`.
+- `recibeEsfuerzo(url)` y `pideRazonamiento(url)`: a Z.ai, OpenRouter y DeepSeek se les dice cuánto razonar, y a los dos últimos se les devuelve su razonamiento.
+
 ## 0.4.0 (en revisión)
 - `config-node.mjs`: probar y guardar el proveedor, el modelo y la key, sacado de Excel. Word y PowerPoint ya pueden cambiar de proveedor, y el cambio vale para las tres apps.
 - `panel.css`, `panel-config.js` y `panel-chat.js`: el diseño, el formulario de conexión y la conversación de los paneles de Office, en un solo lugar. El navegador no los recibe.
