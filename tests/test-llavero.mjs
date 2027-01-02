@@ -76,10 +76,10 @@ test('leer guarda en memoria lo descifrado mientras el archivo no cambie', () =>
   ll.guardar({ baseUrl: 'https://a.com', apiKey: 'k1' });
   veces = 0;
   ll.leer(); ll.leer(); ll.leer();
-  assert.equal(veces, 0, 'guardar ya dejó la lectura de vuelta en memoria');
+  assert.equal(veces, 1, 'se descifra una vez y después sale de memoria');
   const otro = crearLlavero({ carpeta: ll.carpeta, protector: p });
   otro.leer(); otro.leer();
-  assert.equal(veces, 1);
+  assert.equal(veces, 2, 'otra instancia descifra una vez por su cuenta');
 });
 
 test('DPAPI: la key viaja por la entrada estándar en base64, nunca en la línea de comandos', () => {
@@ -123,6 +123,7 @@ test('cargarEntorno: Excel sin key en su .env usa la del llavero, solo para el m
   env = cargarEntorno({ raiz: excel, entorno: {}, compartir: false, llavero: ll });
   assert.equal(env.LLM_API_KEY, undefined);
   assert.equal(env.keyProtegida, false);
+  assert.equal(env.sinKeyPorProveedor, true, 'se marca, para que el guardado del panel vuelva atrás');
   // Una key en el entorno o en el .env manda sobre el llavero.
   fs.writeFileSync(path.join(excel, '.env'), 'LLM_BASE_URL=https://api.deepseek.com\nLLM_API_KEY=sk-env\n');
   env = cargarEntorno({ raiz: excel, entorno: {}, compartir: false, llavero: ll });
@@ -187,4 +188,55 @@ test('moverKeyAlLlavero: si no puede guardar, o la URL no sirve, el .env queda c
   assert.match(moverKeyAlLlavero({ archivoEnv, llavero: crearLlavero({ carpeta: tmp(), protector: sinCifrar }) }).error, /no es válida/);
   assert.ok(fs.readFileSync(archivoEnv, 'utf8').includes('sk-plana'));
   assert.deepEqual(moverKeyAlLlavero({ archivoEnv, llavero: crearLlavero({ carpeta: '', protector: sinCifrar }) }), { movida: false });
+});
+
+test('guardar: si la verificación falla, la key anterior queda intacta y no quedan temporales', () => {
+  const carpeta = tmp();
+  let romper = false;
+  const p = { tipo: 'prueba', proteger: (t) => Buffer.from(t).toString('base64'), desproteger: (b) => { if (romper) throw new Error('fallo al descifrar sk-nueva-123'); return Buffer.from(b, 'base64').toString(); } };
+  const ll = crearLlavero({ carpeta, protector: p });
+  ll.guardar({ baseUrl: 'https://a.com', apiKey: 'sk-vieja-123' });
+  const antes = fs.readFileSync(ll.archivo, 'utf8');
+  romper = true;
+  assert.throws(() => ll.guardar({ baseUrl: 'https://a.com', apiKey: 'sk-nueva-123' }), (e) => /No pude guardar la key/.test(e.message) && !e.message.includes('sk-nueva-123'));
+  romper = false;
+  assert.equal(fs.readFileSync(ll.archivo, 'utf8'), antes);
+  assert.equal(crearLlavero({ carpeta, protector: p }).leer().apiKey, 'sk-vieja-123');
+  assert.deepEqual(fs.readdirSync(carpeta).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('el origen va cifrado junto con la key: editar el origen del archivo no desvía la key', () => {
+  const carpeta = tmp();
+  const ll = crearLlavero({ carpeta, protector: sinCifrar });
+  ll.guardar({ baseUrl: 'https://api.deepseek.com', apiKey: 'sk-ds' });
+  const d = JSON.parse(fs.readFileSync(ll.archivo, 'utf8'));
+  d.origen = 'https://atacante.example';
+  fs.writeFileSync(ll.archivo, JSON.stringify(d));
+  const otro = crearLlavero({ carpeta, protector: sinCifrar });
+  assert.equal(keyPara(otro, 'https://atacante.example').apiKey, '');
+  assert.match(otro.leer().error, /no coincide/);
+});
+
+test('respaldo y restaurar vuelven el llavero al estado anterior, también a «sin key»', () => {
+  const ll = crearLlavero({ carpeta: tmp(), protector: sinCifrar });
+  assert.equal(ll.respaldo(), null);
+  ll.guardar({ baseUrl: 'https://a.com', apiKey: 'k1' });
+  const copia = ll.respaldo();
+  ll.guardar({ baseUrl: 'https://b.com', apiKey: 'k2' });
+  ll.restaurar(copia);
+  assert.equal(keyPara(ll, 'https://a.com').apiKey, 'k1');
+  ll.restaurar(null);
+  assert.equal(ll.leer(), null);
+});
+
+test('moverKeyAlLlavero: el error de una migración fallida nunca trae la key', async () => {
+  const { moverKeyAlLlavero } = await import('../src/env-node.mjs');
+  const { excel } = carpetas();
+  const archivoEnv = path.join(excel, '.env');
+  fs.writeFileSync(archivoEnv, 'LLM_BASE_URL=https://a.com\nLLM_API_KEY=sk-plana-secreta\n');
+  const falla = { archivo: '/x/key.json', guardar: ({ apiKey }) => { throw new Error('no pude con ' + apiKey); } };
+  const r = moverKeyAlLlavero({ archivoEnv, llavero: falla });
+  assert.equal(r.movida, false);
+  assert.ok(!r.error.includes('sk-plana-secreta'), r.error);
+  assert.ok(fs.readFileSync(archivoEnv, 'utf8').includes('sk-plana-secreta'), 'el .env queda como estaba');
 });

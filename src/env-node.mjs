@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseEnv, actualizarEnv } from './env.mjs';
-import { URL_POR_DEFECTO, modeloPorDefecto, origenProveedor } from './proveedor.mjs';
+import { URL_POR_DEFECTO, modeloPorDefecto, origenProveedor, sinSecreto } from './proveedor.mjs';
 import { crearLlavero, keyPara } from './llavero-node.mjs';
 
 // Un solo llavero por proceso: guarda en memoria la key descifrada mientras el archivo no cambie.
@@ -72,6 +72,7 @@ export function cargarEntorno({ raiz, entorno = process.env, compartir = true, a
   const deExcel = archivoCompartido ? { ...leerEnv(archivoCompartido) } : {};
   let llaveroError = '';
   let keyDelLlavero = false;
+  let llaveroOtroOrigen = false;
   const env = {};
   for (const [k, v] of Object.entries(propio)) if (lleno(v)) env[k] = v;
   for (const [k, v] of Object.entries(entorno)) if (lleno(v)) env[k] = v;
@@ -85,6 +86,9 @@ export function cargarEntorno({ raiz, entorno = process.env, compartir = true, a
   if (llavero && !lleno(env.LLM_API_KEY) && !lleno(deExcel.LLM_API_KEY)) {
     const k = keyPara(llavero, compartir ? urlExcel : (urlApp || URL_POR_DEFECTO));
     if (k.error) llaveroError = k.error;
+    // Excel sin key propia y con la del llavero guardada para otro proveedor (por ejemplo, una LLM_BASE_URL del
+    // entorno que apunta a otro): se marca, para que el guardado del panel lo detecte y vuelva atrás.
+    else if (k.otroOrigen && !compartir) llaveroOtroOrigen = true;
     else if (k.apiKey) {
       keyDelLlavero = true;
       if (compartir) deExcel.LLM_API_KEY = k.apiKey;
@@ -92,7 +96,7 @@ export function cargarEntorno({ raiz, entorno = process.env, compartir = true, a
     }
   }
   let fuente = '';
-  let sinKeyPorProveedor = false;
+  let sinKeyPorProveedor = llaveroOtroOrigen;
   let urlInvalida = !!urlApp && !origenProveedor(urlApp);
 
   if (lleno(env.LLM_API_KEY)) {
@@ -135,9 +139,10 @@ export function moverKeyAlLlavero({ archivoEnv, llavero = llaveroPorDefecto() } 
   if (!lleno(env.LLM_API_KEY)) return { movida: false };
   const url = lleno(env.LLM_BASE_URL) ? String(env.LLM_BASE_URL).trim() : URL_POR_DEFECTO;
   if (!origenProveedor(url)) return { movida: false, error: 'La URL del proveedor del .env no es válida: dejo la key donde está.' };
+  const key = String(env.LLM_API_KEY).trim();
   let r;
-  try { r = llavero.guardar({ baseUrl: url, apiKey: String(env.LLM_API_KEY).trim() }); }
-  catch (e) { return { movida: false, error: 'No pude guardar la key protegida: ' + (e && e.message || e) }; }
+  try { r = llavero.guardar({ baseUrl: url, apiKey: key }); }
+  catch (e) { return { movida: false, error: 'No pude guardar la key protegida (' + sinSecreto(String(e && e.message || e).split('\n')[0], [key], 160) + ').' }; }
   escribirEnv(archivoEnv, { LLM_API_KEY: '' });
   return { movida: true, origen: r.origen, proteccion: r.proteccion };
 }

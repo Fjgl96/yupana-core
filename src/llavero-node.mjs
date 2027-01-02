@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { origenProveedor } from './proveedor.mjs';
+import { origenProveedor, sinSecreto } from './proveedor.mjs';
 
 export const ARCHIVO_KEY = 'key.json';
 
@@ -33,9 +33,10 @@ const PS_DESPROTEGER = 'Add-Type -AssemblyName System.Security;' +
   '$b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());' +
   '[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($b,$null,"CurrentUser"))';
 
+// 60 s: la primera vez que PowerShell arranca en una PC lenta puede tardar más de 20.
 function powershell(script, entrada, ejecutar = execFileSync) {
   const salida = ejecutar('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
-    { input: entrada, encoding: 'utf8', windowsHide: true, timeout: 20000, stdio: ['pipe', 'pipe', 'pipe'] });
+    { input: entrada, encoding: 'utf8', windowsHide: true, timeout: 60000, stdio: ['pipe', 'pipe', 'pipe'] });
   return String(salida).trim();
 }
 
@@ -77,33 +78,59 @@ export function crearLlavero({ carpeta = carpetaConfig(), protector = protectorD
       const d = JSON.parse(fs.readFileSync(archivo, 'utf8'));
       if (!d || d.version !== 1 || typeof d.dato !== 'string' || typeof d.origen !== 'string') throw new Error('formato desconocido');
       if (d.proteccion !== protector.tipo) throw new Error(`la key se guardó con otra protección (${d.proteccion})`);
-      const apiKey = protector.desproteger(d.dato);
-      if (!apiKey) throw new Error('la key está vacía');
-      valor = { origen: d.origen, apiKey, proteccion: d.proteccion };
+      // Lo cifrado es la key junto con su origen: el origen de afuera (para leerlo sin descifrar) tiene que coincidir
+      // con el de adentro. Si alguien edita el origen del archivo, la key no se entrega a ese otro proveedor.
+      const paquete = JSON.parse(protector.desproteger(d.dato));
+      if (!paquete || typeof paquete.apiKey !== 'string' || !paquete.apiKey) throw new Error('la key está vacía');
+      if (paquete.origen !== d.origen) throw new Error('el origen del archivo no coincide con el cifrado');
+      valor = { origen: d.origen, apiKey: paquete.apiKey, proteccion: d.proteccion };
     } catch (e) {
-      valor = { error: 'No pude descifrar la key guardada (' + String(e && e.message || e).split('\n')[0].slice(0, 120) + '). Vuelve a conectarla desde el botón «Modelo» del panel de Excel.' };
+      // El motivo se recorta y se limpia de base64 largos: nunca debe arrastrar lo cifrado ni la key.
+      const motivo = String(e && e.message || e).split('\n')[0].replace(/[A-Za-z0-9+/=]{24,}/g, '…').slice(0, 120);
+      valor = { error: 'No pude descifrar la key guardada (' + motivo + '). Vuelve a conectarla desde el botón «Modelo» del panel de Excel.' };
     }
     cache = { firma: f, valor };
     return valor;
   }
 
-  // Guarda la key para el origen de baseUrl. Escritura atómica (temporal y renombrar) y permisos 600.
-  // Lee de vuelta lo que guardó antes de dar por bueno el cambio.
+  // Guarda la key para el origen de baseUrl, con permisos 600. Primero escribe un temporal propio (nombre único, por
+  // si hay dos guardados a la vez), lo lee y lo descifra completo, y solo entonces reemplaza el archivo: si algo falla,
+  // la key anterior queda como estaba. Los errores nunca traen la key.
   function guardar({ baseUrl, apiKey }) {
     if (!archivo) throw new Error('No hay carpeta de configuración para guardar la key.');
     const origen = origenProveedor(baseUrl);
     if (!origen) throw new Error('La URL del proveedor no es válida: no guardo la key.');
     if (!apiKey || typeof apiKey !== 'string') throw new Error('Falta la key.');
-    fs.mkdirSync(carpeta, { recursive: true, mode: 0o700 });
-    const datos = { version: 1, origen, proteccion: protector.tipo, dato: protector.proteger(apiKey), guardada: new Date().toISOString() };
-    const tmp = archivo + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(datos, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, archivo);
+    const tmp = `${archivo}.${process.pid}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}.tmp`;
+    try {
+      fs.mkdirSync(carpeta, { recursive: true, mode: 0o700 });
+      const datos = { version: 1, origen, proteccion: protector.tipo, dato: protector.proteger(JSON.stringify({ origen, apiKey })), guardada: new Date().toISOString() };
+      fs.writeFileSync(tmp, JSON.stringify(datos, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+      const escrito = JSON.parse(fs.readFileSync(tmp, 'utf8'));
+      const paquete = JSON.parse(protector.desproteger(escrito.dato));
+      if (escrito.origen !== origen || !paquete || paquete.origen !== origen || paquete.apiKey !== apiKey) throw new Error('la key guardada no se pudo leer de vuelta');
+      fs.renameSync(tmp, archivo);
+    } catch (e) {
+      try { fs.rmSync(tmp, { force: true }); } catch { /* nada que limpiar */ }
+      throw new Error('No pude guardar la key: ' + sinSecreto(String(e && e.message || e).split('\n')[0], [apiKey], 160));
+    }
     try { fs.chmodSync(archivo, 0o600); } catch { /* Windows: los permisos los da la carpeta del usuario */ }
     cache = null;
-    const vuelta = leer();
-    if (!vuelta || vuelta.error || vuelta.apiKey !== apiKey || vuelta.origen !== origen) throw new Error('La key guardada no se pudo leer de vuelta.');
     return { origen, proteccion: protector.tipo, archivo };
+  }
+
+  // Copia del archivo tal como está (o null si no hay), para volver atrás si otro paso del guardado falla.
+  function respaldo() {
+    if (!archivo || !fs.existsSync(archivo)) return null;
+    return fs.readFileSync(archivo, 'utf8');
+  }
+  function restaurar(copia) {
+    if (!archivo) return;
+    cache = null;
+    if (copia === null || copia === undefined) { fs.rmSync(archivo, { force: true }); return; }
+    const tmp = `${archivo}.${process.pid}.${Date.now().toString(36)}.tmp`;
+    fs.writeFileSync(tmp, copia, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmp, archivo);
   }
 
   function borrar() {
@@ -111,7 +138,7 @@ export function crearLlavero({ carpeta = carpetaConfig(), protector = protectorD
     if (archivo && fs.existsSync(archivo)) fs.rmSync(archivo);
   }
 
-  return { archivo, carpeta, tipo: protector.tipo, leer, guardar, borrar };
+  return { archivo, carpeta, tipo: protector.tipo, leer, guardar, borrar, respaldo, restaurar };
 }
 
 // La key para una URL: solo si el llavero la guardó para ese mismo origen.

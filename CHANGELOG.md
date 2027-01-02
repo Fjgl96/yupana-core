@@ -4,6 +4,13 @@
 - Llavero (`llavero-node.mjs`): la key sale del `.env` y se guarda en la carpeta de configuración del usuario, cifrada con la protección de datos de Windows (DPAPI, solo ese usuario en esa PC). En otros sistemas, con permisos 600. La key se guarda con el origen de su URL y solo se entrega a ese origen. La key nunca pasa por la línea de comandos de PowerShell.
 - `cargarEntorno` usa la key del llavero cuando ningún `.env` ni el entorno traen una: para Excel como su key, para Word y PowerPoint como la de Excel. Nuevas propiedades `keyProtegida` y `llaveroError` para el arranque.
 - `moverKeyAlLlavero` pasa la key del `.env` de Excel al llavero y borra la línea solo después de leerla de vuelta.
+- Tras la revisión de Astra (2 de enero de 2027):
+  - `guardar` escribe un temporal con nombre único, lo lee y lo descifra completo, y solo entonces reemplaza el archivo: si algo falla, la key anterior queda intacta (L2).
+  - Lo cifrado es la key junto con su origen; al leer, el origen de afuera tiene que coincidir con el de adentro (L6).
+  - Los errores de `guardar` y de `moverKeyAlLlavero` nunca traen la key (L1).
+  - `respaldo()` y `restaurar()` para que la app vuelva atrás si otro paso del guardado falla (L4).
+  - Excel con la key del llavero guardada para otro proveedor queda marcado con `sinKeyPorProveedor` (L5).
+  - PowerShell tiene 60 segundos en vez de 20: la primera vez puede tardar más.
 
 ## 0.1.0 (1 de enero de 2027)
 - Primera versión: cifras, reintentos, proveedor, `.env`, política de confirmación y bitácora, tomados de lo que ya tenían copiado Excel, PowerPoint, Word y el navegador.
