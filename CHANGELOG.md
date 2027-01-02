@@ -11,6 +11,9 @@
   - `respaldo()` y `restaurar()` para que la app vuelva atrás si otro paso del guardado falla (L4).
   - Excel con la key del llavero guardada para otro proveedor queda marcado con `sinKeyPorProveedor` (L5).
   - PowerShell tiene 60 segundos en vez de 20: la primera vez puede tardar más.
+- Tras la comprobación puntual de Astra (2 de enero de 2027):
+  - `moverKeyAlLlavero` copia el llavero antes de migrar: si después no puede quitar la key del `.env` (un `.env` de solo lectura), deja el llavero como estaba, avisa sin mostrar la key y la configuración anterior sigue funcionando (L4).
+  - `escribirEnv` no deja el temporal cuando el reemplazo del archivo falla.
 
 ## 0.1.0 (1 de enero de 2027)
 - Primera versión: cifras, reintentos, proveedor, `.env`, política de confirmación y bitácora, tomados de lo que ya tenían copiado Excel, PowerPoint, Word y el navegador.

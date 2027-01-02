@@ -240,3 +240,28 @@ test('moverKeyAlLlavero: el error de una migración fallida nunca trae la key', 
   assert.ok(!r.error.includes('sk-plana-secreta'), r.error);
   assert.ok(fs.readFileSync(archivoEnv, 'utf8').includes('sk-plana-secreta'), 'el .env queda como estaba');
 });
+
+test('moverKeyAlLlavero: si no puede quitar la key del .env, el llavero vuelve a como estaba y no queda temporal', async () => {
+  const { moverKeyAlLlavero } = await import('../src/env-node.mjs');
+  const d = tmp();
+  const archivoEnv = path.join(d, '.env');
+  const textoEnv = 'LLM_BASE_URL=https://api.deepseek.com/v1\nLLM_API_KEY=sk-vieja-del-env\n';
+  fs.writeFileSync(archivoEnv, textoEnv);
+  const ll = crearLlavero({ carpeta: tmp(), protector: sinCifrar });
+  ll.guardar({ baseUrl: 'https://api.z.ai/api/paas/v4', apiKey: 'sk-anterior-cifrada' });
+  const antes = fs.readFileSync(ll.archivo, 'utf8');
+  // Simula un .env de solo lectura en Windows: el reemplazo del archivo falla.
+  const renombrar = fs.renameSync;
+  fs.renameSync = (de, a) => { if (a === archivoEnv) { const e = new Error('EPERM: operation not permitted, rename sk-vieja-del-env'); e.code = 'EPERM'; throw e; } return renombrar(de, a); };
+  let r;
+  try { r = moverKeyAlLlavero({ archivoEnv, llavero: ll }); } finally { fs.renameSync = renombrar; }
+  assert.equal(r.movida, false);
+  assert.match(r.error, /No pude quitar la key del \.env/);
+  assert.match(r.error, /dejé la key protegida anterior como estaba/);
+  assert.ok(!r.error.includes('sk-vieja-del-env'), 'el aviso no trae la key');
+  assert.equal(fs.readFileSync(ll.archivo, 'utf8'), antes, 'el llavero queda como estaba');
+  assert.equal(keyPara(ll, 'https://api.z.ai').apiKey, 'sk-anterior-cifrada');
+  assert.equal(fs.readFileSync(archivoEnv, 'utf8'), textoEnv, 'el .env queda como estaba');
+  assert.deepEqual(fs.readdirSync(d).filter((f) => f.endsWith('.tmp')), [], 'no queda el temporal del .env');
+  assert.deepEqual(fs.readdirSync(path.dirname(ll.archivo)).filter((f) => f.endsWith('.tmp')), [], 'ni del llavero');
+});
