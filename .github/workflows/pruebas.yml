@@ -23,11 +23,12 @@ jobs:
       - run: npm test
   # Con las cuatro apps al lado: las pruebas del core comparan las copias que todavía tienen (cifras, bitácora) y no se
   # saltan; después se copia ESTE core a cada app y se corren sus pruebas, para probar la combinación que se va a unir.
-  # RAMA_APPS es la rama de las apps que acompaña a este cambio; si una app no la tiene, se usa main.
+  # RAMA_APPS es la rama de las apps que acompaña a este cambio: la del mismo nombre que la de este cambio (un cambio
+  # del core y su copia en las apps van en ramas con el mismo nombre). Si una app no la tiene, se usa main.
   con-las-apps:
     runs-on: ubuntu-latest
     env:
-      RAMA_APPS: agente/usar-core
+      RAMA_APPS: ${{ github.head_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
         with:
